@@ -4,14 +4,14 @@ page_title: "adds_group_member Resource - adds"
 subcategory: ""
 description: |-
   Adds a single member to an Active Directory group.
-  This resource is non-authoritative: it manages one membership and ignores every other member of the group. Use one resource per membership.
+  This resource is non-authoritative: it manages one membership and ignores every other member of the group. Use one resource per membership. Do not combine it with the authoritative adds_group_members resource for the same group.
 ---
 
 # adds_group_member (Resource)
 
 Adds a single member to an Active Directory group.
 
-This resource is **non-authoritative**: it manages one membership and ignores every other member of the group. Use one resource per membership.
+This resource is **non-authoritative**: it manages one membership and ignores every other member of the group. Use one resource per membership. Do not combine it with the authoritative `adds_group_members` resource for the same group.
 
 ## Example Usage
 

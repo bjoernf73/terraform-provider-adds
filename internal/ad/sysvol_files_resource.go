@@ -43,7 +43,7 @@ func (i SysvolFilesInput) payload() map[string]any {
 		"kind":           i.Kind,
 		"relative_path":  i.RelativePath,
 		"files":          files,
-		"previous_paths": i.PreviousPaths,
+		"previous_paths": append([]string{}, i.PreviousPaths...),
 	}
 }
 

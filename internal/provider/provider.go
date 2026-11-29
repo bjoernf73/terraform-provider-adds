@@ -176,6 +176,7 @@ func (p *addsProvider) Resources(_ context.Context) []func() resource.Resource {
 		NewOrganizationalUnitResource,
 		NewGroupResource,
 		NewGroupMemberResource,
+		NewGroupMembersResource,
 		NewACEResource,
 		NewAccessRuleResource,
 		NewACLResource,

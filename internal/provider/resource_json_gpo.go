@@ -65,6 +65,9 @@ func (r *jsonGPOResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"table.\n\n" +
 			"GPO links (`adds_gpo_links`), ACLs (`adds_ace` / `adds_acl`) and WMI filters are deliberately out of scope: any " +
 			"`LinkTargets`, `Permissions` or `WMIFilter` present in the JSON are ignored.\n\n" +
+			"~> **Warning:** Network and wireless network containers are Active Directory objects beneath the GPO's " +
+			"`groupPolicyContainer`. This resource does not manage them, and `adds_json_gpo_export` does not export them. " +
+			"A JSON export and import therefore does not reproduce those settings. This limitation will be fixed in a future release.\n\n" +
 			"The JSON file is read from the machine running Terraform; the resource has no way to detect out-of-band " +
 			"changes to that file between plans, so it re-imports whenever the file contents or `replacements` change, " +
 			"detected via a content fingerprint. Re-importing overwrites `target_name`'s SYSVOL content in place, keeping " +

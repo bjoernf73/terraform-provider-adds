@@ -15,6 +15,7 @@ future.
 | `adds_organizational_unit` | Organizational units, creating missing parents on demand |
 | `adds_group` | Groups: `Security` or `Distribution` category, `DomainLocal`, `Global` or `Universal` scope |
 | `adds_group_member` | A single group membership |
+| `adds_group_members` | The complete set of direct group members, managed authoritatively |
 | `adds_user` | User accounts. Passwords are not managed here. |
 | `adds_user_password` | Sets a user's initial password, generated or supplied |
 | `adds_gmsa` | Group managed service accounts |
@@ -51,6 +52,8 @@ future.
 ## Documentation
 
 Full documentation lives in [docs/](docs/):
+
+See [known issues](KNOWN_ISSUES.md) for limitations planned for future releases.
 
 - [Provider configuration and authentication](docs/index.md)
 - [Paths and distinguished names](docs/guides/paths.md) — how object locations are resolved

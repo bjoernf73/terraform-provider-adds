@@ -66,6 +66,25 @@ output "group_sid" {
   value = adds_group.smoke.sid
 }
 
+resource "adds_organizational_unit" "authoritative_acl" {
+  path = "${adds_organizational_unit.smoke.path}/AuthoritativeACL"
+}
+
+resource "adds_acl" "smoke" {
+  target = adds_organizational_unit.authoritative_acl.distinguished_name
+  ace = [{
+    trustee = adds_group.smoke.sid
+    rights  = ["ReadProperty"]
+  }]
+
+  lifecycle {
+    postcondition {
+      condition     = lower(self.target_dn) == lower(adds_organizational_unit.authoritative_acl.distinguished_name) && length(self.ace) == 1
+      error_message = "The authoritative ACL must contain the declared ACE on the test OU."
+    }
+  }
+}
+
 output "group_managed_by_dn" {
   value = adds_group.smoke.managed_by_dn
 }
@@ -73,7 +92,7 @@ output "group_managed_by_dn" {
 # Delegates computer management on the OU to the group stored inside it, which is the
 # dependency shape that a nested acl attribute could not express without a cycle.
 # Constructor 6: object_type + inheritance + inherited_object_type.
-resource "adds_access_rule" "smoke" {
+resource "adds_ace" "smoke" {
   target                = adds_organizational_unit.smoke.distinguished_name
   trustee               = adds_group.smoke.sid
   rights                = ["CreateChild", "DeleteChild"]
@@ -84,11 +103,11 @@ resource "adds_access_rule" "smoke" {
 }
 
 output "access_rule_id" {
-  value = adds_access_rule.smoke.id
+  value = adds_ace.smoke.id
 }
 
 output "access_rule_trustee_sid" {
-  value = adds_access_rule.smoke.trustee_sid
+  value = adds_ace.smoke.trustee_sid
 }
 
 # A second group, nested into the first, exercises group membership.
@@ -105,6 +124,25 @@ resource "adds_group_member" "smoke" {
 
 output "group_member_id" {
   value = adds_group_member.smoke.id
+}
+
+resource "adds_group" "authoritative" {
+  name  = "${var.group_name}-authoritative"
+  path  = adds_organizational_unit.smoke.path
+  scope = "DomainLocal"
+}
+
+resource "adds_group_members" "smoke" {
+  group   = adds_group.authoritative.id
+  members = concat([adds_group.smoke_member.id], var.group_scope == "Global" ? [adds_user.smoke.id] : [adds_group.smoke.id])
+}
+
+output "group_members" {
+  value = {
+    id       = adds_group_members.smoke.id
+    group_dn = adds_group_members.smoke.group_dn
+    members  = adds_group_members.smoke.members
+  }
 }
 
 # Security principal referenced by the "Domain - GPO2" backup's migration table (see
@@ -238,6 +276,97 @@ output "gpo_links_id" {
   value = try(adds_gpo_links.smoke[0].id, null)
 }
 
+resource "adds_organizational_unit" "single_gpo_link" {
+  count = var.transport == "ssh" ? 1 : 0
+  path  = "${adds_organizational_unit.smoke.path}/SingleGPOLink"
+}
+
+resource "adds_gpo_link" "smoke" {
+  count  = var.transport == "ssh" ? 1 : 0
+  target = adds_organizational_unit.single_gpo_link[0].distinguished_name
+  gpo    = adds_backup_gpo.domain_gpo2[0].id
+
+  lifecycle {
+    postcondition {
+      condition     = lower(self.gpo_guid) == lower(adds_backup_gpo.domain_gpo2[0].id) && self.current_order >= 1
+      error_message = "The individual GPO link must point to the imported policy."
+    }
+  }
+}
+
+resource "adds_wmi_filter" "smoke" {
+  count = var.transport == "ssh" ? 1 : 0
+  name  = "${var.group_name}-wmi"
+  queries = [{
+    query = "SELECT * FROM Win32_OperatingSystem"
+  }]
+}
+
+resource "adds_gpo_wmi_filter" "smoke" {
+  count      = var.transport == "ssh" ? 1 : 0
+  gpo        = adds_backup_gpo.domain_gpo2[0].id
+  wmi_filter = adds_wmi_filter.smoke[0].id
+
+  lifecycle {
+    postcondition {
+      condition     = lower(self.wmi_filter_guid) == lower(adds_wmi_filter.smoke[0].id)
+      error_message = "The GPO must reference the test WMI filter."
+    }
+  }
+}
+
+resource "adds_gpo_security_filter" "smoke" {
+  count      = var.transport == "ssh" ? 1 : 0
+  gpo        = adds_backup_gpo.domain_gpo2[0].id
+  principals = [adds_group.smoke_member.sid]
+
+  lifecycle {
+    postcondition {
+      condition     = length(self.principal_sids) == 1 && contains(self.principal_sids, adds_group.smoke_member.sid)
+      error_message = "The security filter must contain exactly the configured group."
+    }
+  }
+}
+
+resource "adds_gpo_permission" "smoke" {
+  count      = var.transport == "ssh" ? 1 : 0
+  gpo        = adds_backup_gpo.domain_gpo2[0].id
+  trustee    = adds_group.smoke.sid
+  permission = "GpoRead"
+
+  depends_on = [adds_gpo_security_filter.smoke]
+
+  lifecycle {
+    postcondition {
+      condition     = self.trustee_sid == adds_group.smoke.sid
+      error_message = "The GPO permission must be assigned to the configured group."
+    }
+  }
+}
+
+resource "adds_netlogon_files" "smoke" {
+  source_path = "${path.module}/sysvol/netlogon"
+  path        = "terraform-provider-adds-e2e/${var.group_name}"
+
+  lifecycle {
+    postcondition {
+      condition     = contains(self.managed_paths, "smoke.txt")
+      error_message = "The NETLOGON smoke fixture must be managed."
+    }
+  }
+}
+
+resource "adds_administrative_templates" "smoke" {
+  source_path = "${path.module}/sysvol/policy_definitions"
+
+  lifecycle {
+    postcondition {
+      condition     = contains(self.managed_paths, "terraform-provider-adds-e2e/smoke.txt")
+      error_message = "The Central Store smoke fixture must be managed."
+    }
+  }
+}
+
 # Replication site and subnets (forest-wide Configuration partition). The parallel
 # winrm/ssh jobs must not collide: the site name is namespaced by group_name (already
 # pipeline- and transport-unique), but subnet CIDRs can't be. The /24 third octet is
@@ -301,7 +430,7 @@ output "domain_netbios_name" {
 
 # A relative DN target: the well-known Computers container is a CN, not an OU.
 # Constructor 5: object_type + inheritance, no inherited_object_type.
-resource "adds_access_rule" "smoke_container" {
+resource "adds_ace" "smoke_container" {
   target      = "CN=Computers"
   trustee     = adds_group.smoke.sid
   rights      = ["ReadProperty"]
@@ -310,24 +439,24 @@ resource "adds_access_rule" "smoke_container" {
 }
 
 output "access_rule_container_target_dn" {
-  value = adds_access_rule.smoke_container.target_dn
+  value = adds_ace.smoke_container.target_dn
 }
 
 # The remaining four constructors from the access rules guide, exercised against the
-# second group so every ACE key stays unique alongside adds_access_rule.smoke above.
+# second group so every ACE key stays unique alongside adds_ace.smoke above.
 
 # Constructor 1: rights on the object itself. Uses a different trustee than constructor 2:
 # the same trustee + same rights with inheritance=All would make this ACE a strict subset
 # of that one (All already covers the object itself, not just descendants), and Windows
 # canonicalizes the redundant narrower ACE away.
-resource "adds_access_rule" "constructor1_object_only" {
+resource "adds_ace" "constructor1_object_only" {
   target  = adds_organizational_unit.smoke.distinguished_name
   trustee = adds_group.smoke.sid
   rights  = ["GenericRead"]
 }
 
 # Constructor 2: rights inherited by every descendant.
-resource "adds_access_rule" "constructor2_all_descendants" {
+resource "adds_ace" "constructor2_all_descendants" {
   target      = adds_organizational_unit.smoke.distinguished_name
   trustee     = adds_group.smoke_member.sid
   rights      = ["GenericRead"]
@@ -335,7 +464,7 @@ resource "adds_access_rule" "constructor2_all_descendants" {
 }
 
 # Constructor 3: rights inherited by one class of descendant.
-resource "adds_access_rule" "constructor3_one_class_descendants" {
+resource "adds_ace" "constructor3_one_class_descendants" {
   target                = adds_organizational_unit.smoke.distinguished_name
   trustee               = adds_group.smoke_member.sid
   rights                = ["GenericRead"]
@@ -344,7 +473,7 @@ resource "adds_access_rule" "constructor3_one_class_descendants" {
 }
 
 # Constructor 4: rights on one class of child object, this object only.
-resource "adds_access_rule" "constructor4_one_class_here" {
+resource "adds_ace" "constructor4_one_class_here" {
   target      = adds_organizational_unit.smoke.distinguished_name
   trustee     = adds_group.smoke_member.sid
   rights      = ["CreateChild", "DeleteChild"]
@@ -353,12 +482,12 @@ resource "adds_access_rule" "constructor4_one_class_here" {
 
 output "access_rule_constructors" {
   value = {
-    "1_object_only"           = adds_access_rule.constructor1_object_only.id
-    "2_all_descendants"       = adds_access_rule.constructor2_all_descendants.id
-    "3_one_class_descendants" = adds_access_rule.constructor3_one_class_descendants.id
-    "4_one_class_here"        = adds_access_rule.constructor4_one_class_here.id
-    "5_one_class_propagated"  = adds_access_rule.smoke_container.id
-    "6_extended_right"        = adds_access_rule.smoke.id
+    "1_object_only"           = adds_ace.constructor1_object_only.id
+    "2_all_descendants"       = adds_ace.constructor2_all_descendants.id
+    "3_one_class_descendants" = adds_ace.constructor3_one_class_descendants.id
+    "4_one_class_here"        = adds_ace.constructor4_one_class_here.id
+    "5_one_class_propagated"  = adds_ace.smoke_container.id
+    "6_extended_right"        = adds_ace.smoke.id
   }
 }
 

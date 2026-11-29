@@ -1,14 +1,90 @@
 package provider
 
 import (
+	"context"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 )
+
+func TestTerraformConfigurationsCoverResources(t *testing.T) {
+	resources := make(map[string]int)
+	err := filepath.WalkDir(filepath.Join("..", "..", "test"), func(filename string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if strings.HasPrefix(entry.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(filename) != ".tf" {
+			return nil
+		}
+		content, err := os.ReadFile(filename)
+		if err != nil {
+			return err
+		}
+		file, diags := hclsyntax.ParseConfig(content, filename, hcl.InitialPos)
+		if diags.HasErrors() {
+			return fmt.Errorf("parsing %s: %s", filename, diags.Error())
+		}
+		body, ok := file.Body.(*hclsyntax.Body)
+		if !ok {
+			return fmt.Errorf("parsing %s: unexpected body type %T", filename, file.Body)
+		}
+		for _, block := range body.Blocks {
+			if block.Type != "resource" || len(block.Labels) != 2 {
+				continue
+			}
+			name := block.Labels[0]
+			resources[name]++
+			if name == "adds_access_rule" {
+				t.Errorf("%s uses deprecated resource %s", filename, name)
+			}
+			if name == "adds_kds_root_key" {
+				if filepath.Clean(filename) != filepath.Join("..", "..", "test", "showcase", "main.tf") {
+					t.Errorf("%s: KDS root key must only be declared in the showcase root", filename)
+				}
+				if block.Body.Attributes["count"] != nil || block.Body.Attributes["for_each"] != nil {
+					t.Errorf("%s: KDS root key must not use count or for_each", filename)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resources["adds_kds_root_key"] != 1 {
+		t.Errorf("expected exactly one KDS root key declaration, got %d", resources["adds_kds_root_key"])
+	}
+	ctx := context.Background()
+	for _, constructor := range New("test")().Resources(ctx) {
+		instance := constructor()
+		var metadata resource.MetadataResponse
+		instance.Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "adds"}, &metadata)
+		var schema resource.SchemaResponse
+		instance.Schema(ctx, resource.SchemaRequest{}, &schema)
+		if schema.Diagnostics.HasError() {
+			t.Errorf("schema for %s: %v", metadata.TypeName, schema.Diagnostics)
+			continue
+		}
+		if schema.Schema.DeprecationMessage == "" && resources[metadata.TypeName] == 0 {
+			t.Errorf("%s is missing from Terraform test configurations", metadata.TypeName)
+		}
+	}
+}
 
 // testAccProtoV6ProviderFactories serves the in-process provider to the acceptance
 // test framework under the name "adds".
