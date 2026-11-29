@@ -167,6 +167,9 @@ func (r *sysvolFilesResource) Configure(_ context.Context, req resource.Configur
 }
 
 func (r *sysvolFilesResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
 	var plan sysvolFilesResourceModel
 	resp.Diagnostics.Append(r.getData(ctx, &req.Plan, &plan)...)
 	if resp.Diagnostics.HasError() || plan.SourcePath.IsNull() || plan.SourcePath.IsUnknown() {

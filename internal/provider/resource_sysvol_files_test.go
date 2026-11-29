@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func TestSysvolFilesModifyPlan(t *testing.T) {
@@ -52,6 +53,12 @@ func TestSysvolFilesModifyPlan(t *testing.T) {
 			modifier, ok := instance.(resource.ResourceWithModifyPlan)
 			if !ok {
 				t.Fatal("resource does not implement ModifyPlan")
+			}
+			destroyPlan := tfsdk.Plan{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}
+			destroyResponse := resource.ModifyPlanResponse{Plan: destroyPlan}
+			modifier.ModifyPlan(ctx, resource.ModifyPlanRequest{Plan: destroyPlan}, &destroyResponse)
+			if destroyResponse.Diagnostics.HasError() || !destroyResponse.Plan.Raw.IsNull() {
+				t.Fatalf("destroy plan: %v, diagnostics: %v", destroyResponse.Plan.Raw, destroyResponse.Diagnostics)
 			}
 			modifier.ModifyPlan(ctx, resource.ModifyPlanRequest{Plan: plan}, &response)
 			if response.Diagnostics.HasError() {

@@ -123,5 +123,5 @@ function Get-ADDSRawGPLinks([string]$TargetDN) {
     }
     [array]::Reverse($parsed)
 
-    return @($parsed)
+    return ,@($parsed)
 }
