@@ -316,14 +316,14 @@ resource "adds_subnet" "secondary" {
 }
 
 # Constructor 1: rights on the object itself.
-resource "adds_access_rule" "constructor1_full_control" {
+resource "adds_ace" "constructor1_full_control" {
   target  = adds_organizational_unit.root.distinguished_name
   trustee = adds_group.admins.sid
   rights  = ["GenericAll"]
 }
 
 # Constructor 2: inherited by every descendant.
-resource "adds_access_rule" "constructor2_read_all" {
+resource "adds_ace" "constructor2_read_all" {
   target      = adds_organizational_unit.root.distinguished_name
   trustee     = adds_group.operators.sid
   rights      = ["GenericRead"]
@@ -331,7 +331,7 @@ resource "adds_access_rule" "constructor2_read_all" {
 }
 
 # Constructor 3: inherited by one class of descendant.
-resource "adds_access_rule" "constructor3_manage_users" {
+resource "adds_ace" "constructor3_manage_users" {
   target                = adds_organizational_unit.root.distinguished_name
   trustee               = adds_group.admins.sid
   rights                = ["GenericAll"]
@@ -340,7 +340,7 @@ resource "adds_access_rule" "constructor3_manage_users" {
 }
 
 # Constructor 4: one class of child object, this object only.
-resource "adds_access_rule" "constructor4_create_computers_here" {
+resource "adds_ace" "constructor4_create_computers_here" {
   target      = adds_organizational_unit.child["Servers"].distinguished_name
   trustee     = adds_group.operators.sid
   rights      = ["CreateChild", "DeleteChild"]
@@ -348,7 +348,7 @@ resource "adds_access_rule" "constructor4_create_computers_here" {
 }
 
 # Constructor 5: one class of child object, propagated.
-resource "adds_access_rule" "constructor5_create_computers_below" {
+resource "adds_ace" "constructor5_create_computers_below" {
   target      = adds_organizational_unit.child["Servers"].distinguished_name
   trustee     = adds_group.admins.sid
   rights      = ["CreateChild", "DeleteChild"]
@@ -357,7 +357,7 @@ resource "adds_access_rule" "constructor5_create_computers_below" {
 }
 
 # Constructor 6: an extended right, on one class, propagated.
-resource "adds_access_rule" "constructor6_reset_passwords" {
+resource "adds_ace" "constructor6_reset_passwords" {
   target                = adds_organizational_unit.child["ServiceAccounts"].distinguished_name
   trustee               = adds_group.admins.sid
   rights                = ["ExtendedRight"]
@@ -367,7 +367,7 @@ resource "adds_access_rule" "constructor6_reset_passwords" {
 }
 
 # A property set, which is a control access right used with ReadProperty/WriteProperty.
-resource "adds_access_rule" "personal_information" {
+resource "adds_ace" "personal_information" {
   target                = adds_organizational_unit.child["ServiceAccounts"].distinguished_name
   trustee               = adds_group.operators.sid
   rights                = ["ReadProperty", "WriteProperty"]
@@ -377,7 +377,7 @@ resource "adds_access_rule" "personal_information" {
 }
 
 # A Deny entry.
-resource "adds_access_rule" "deny_delete_tree" {
+resource "adds_ace" "deny_delete_tree" {
   target      = adds_organizational_unit.child["Servers"].distinguished_name
   trustee     = "Authenticated Users"
   rights      = ["DeleteTree"]
@@ -386,7 +386,7 @@ resource "adds_access_rule" "deny_delete_tree" {
 }
 
 # A well-known principal, and a relative DN target outside the showcase OU.
-resource "adds_access_rule" "read_computers_container" {
+resource "adds_ace" "read_computers_container" {
   target      = "CN=Computers"
   trustee     = adds_group.operators.sid
   rights      = ["ReadProperty"]
@@ -713,20 +713,20 @@ output "data_source_lookups" {
 
 output "access_rules" {
   value = {
-    full_control         = adds_access_rule.constructor1_full_control.id
-    reset_passwords      = adds_access_rule.constructor6_reset_passwords.id
-    personal_information = adds_access_rule.personal_information.id
-    computers_container  = adds_access_rule.read_computers_container.target_dn
+    full_control         = adds_ace.constructor1_full_control.id
+    reset_passwords      = adds_ace.constructor6_reset_passwords.id
+    personal_information = adds_ace.personal_information.id
+    computers_container  = adds_ace.read_computers_container.target_dn
   }
 }
 
 output "access_rule_constructors" {
   value = {
-    "1_object_only"           = adds_access_rule.constructor1_full_control.id
-    "2_all_descendants"       = adds_access_rule.constructor2_read_all.id
-    "3_one_class_descendants" = adds_access_rule.constructor3_manage_users.id
-    "4_one_class_here"        = adds_access_rule.constructor4_create_computers_here.id
-    "5_one_class_propagated"  = adds_access_rule.constructor5_create_computers_below.id
-    "6_extended_right"        = adds_access_rule.constructor6_reset_passwords.id
+    "1_object_only"           = adds_ace.constructor1_full_control.id
+    "2_all_descendants"       = adds_ace.constructor2_read_all.id
+    "3_one_class_descendants" = adds_ace.constructor3_manage_users.id
+    "4_one_class_here"        = adds_ace.constructor4_create_computers_here.id
+    "5_one_class_propagated"  = adds_ace.constructor5_create_computers_below.id
+    "6_extended_right"        = adds_ace.constructor6_reset_passwords.id
   }
 }

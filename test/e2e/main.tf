@@ -73,7 +73,7 @@ output "group_managed_by_dn" {
 # Delegates computer management on the OU to the group stored inside it, which is the
 # dependency shape that a nested acl attribute could not express without a cycle.
 # Constructor 6: object_type + inheritance + inherited_object_type.
-resource "adds_access_rule" "smoke" {
+resource "adds_ace" "smoke" {
   target                = adds_organizational_unit.smoke.distinguished_name
   trustee               = adds_group.smoke.sid
   rights                = ["CreateChild", "DeleteChild"]
@@ -84,11 +84,11 @@ resource "adds_access_rule" "smoke" {
 }
 
 output "access_rule_id" {
-  value = adds_access_rule.smoke.id
+  value = adds_ace.smoke.id
 }
 
 output "access_rule_trustee_sid" {
-  value = adds_access_rule.smoke.trustee_sid
+  value = adds_ace.smoke.trustee_sid
 }
 
 # A second group, nested into the first, exercises group membership.
@@ -320,7 +320,7 @@ output "domain_netbios_name" {
 
 # A relative DN target: the well-known Computers container is a CN, not an OU.
 # Constructor 5: object_type + inheritance, no inherited_object_type.
-resource "adds_access_rule" "smoke_container" {
+resource "adds_ace" "smoke_container" {
   target      = "CN=Computers"
   trustee     = adds_group.smoke.sid
   rights      = ["ReadProperty"]
@@ -329,24 +329,24 @@ resource "adds_access_rule" "smoke_container" {
 }
 
 output "access_rule_container_target_dn" {
-  value = adds_access_rule.smoke_container.target_dn
+  value = adds_ace.smoke_container.target_dn
 }
 
 # The remaining four constructors from the access rules guide, exercised against the
-# second group so every ACE key stays unique alongside adds_access_rule.smoke above.
+# second group so every ACE key stays unique alongside adds_ace.smoke above.
 
 # Constructor 1: rights on the object itself. Uses a different trustee than constructor 2:
 # the same trustee + same rights with inheritance=All would make this ACE a strict subset
 # of that one (All already covers the object itself, not just descendants), and Windows
 # canonicalizes the redundant narrower ACE away.
-resource "adds_access_rule" "constructor1_object_only" {
+resource "adds_ace" "constructor1_object_only" {
   target  = adds_organizational_unit.smoke.distinguished_name
   trustee = adds_group.smoke.sid
   rights  = ["GenericRead"]
 }
 
 # Constructor 2: rights inherited by every descendant.
-resource "adds_access_rule" "constructor2_all_descendants" {
+resource "adds_ace" "constructor2_all_descendants" {
   target      = adds_organizational_unit.smoke.distinguished_name
   trustee     = adds_group.smoke_member.sid
   rights      = ["GenericRead"]
@@ -354,7 +354,7 @@ resource "adds_access_rule" "constructor2_all_descendants" {
 }
 
 # Constructor 3: rights inherited by one class of descendant.
-resource "adds_access_rule" "constructor3_one_class_descendants" {
+resource "adds_ace" "constructor3_one_class_descendants" {
   target                = adds_organizational_unit.smoke.distinguished_name
   trustee               = adds_group.smoke_member.sid
   rights                = ["GenericRead"]
@@ -363,7 +363,7 @@ resource "adds_access_rule" "constructor3_one_class_descendants" {
 }
 
 # Constructor 4: rights on one class of child object, this object only.
-resource "adds_access_rule" "constructor4_one_class_here" {
+resource "adds_ace" "constructor4_one_class_here" {
   target      = adds_organizational_unit.smoke.distinguished_name
   trustee     = adds_group.smoke_member.sid
   rights      = ["CreateChild", "DeleteChild"]
@@ -372,12 +372,12 @@ resource "adds_access_rule" "constructor4_one_class_here" {
 
 output "access_rule_constructors" {
   value = {
-    "1_object_only"           = adds_access_rule.constructor1_object_only.id
-    "2_all_descendants"       = adds_access_rule.constructor2_all_descendants.id
-    "3_one_class_descendants" = adds_access_rule.constructor3_one_class_descendants.id
-    "4_one_class_here"        = adds_access_rule.constructor4_one_class_here.id
-    "5_one_class_propagated"  = adds_access_rule.smoke_container.id
-    "6_extended_right"        = adds_access_rule.smoke.id
+    "1_object_only"           = adds_ace.constructor1_object_only.id
+    "2_all_descendants"       = adds_ace.constructor2_all_descendants.id
+    "3_one_class_descendants" = adds_ace.constructor3_one_class_descendants.id
+    "4_one_class_here"        = adds_ace.constructor4_one_class_here.id
+    "5_one_class_propagated"  = adds_ace.smoke_container.id
+    "6_extended_right"        = adds_ace.smoke.id
   }
 }
 
