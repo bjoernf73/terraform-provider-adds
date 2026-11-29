@@ -48,6 +48,43 @@ type sysvolFilesResourceModel struct {
 	ManagedPaths types.Set    `tfsdk:"managed_paths"`
 }
 
+type administrativeTemplatesResourceModel struct {
+	ID           types.String `tfsdk:"id"`
+	SourcePath   types.String `tfsdk:"source_path"`
+	ContentHash  types.String `tfsdk:"content_hash"`
+	ManagedPaths types.Set    `tfsdk:"managed_paths"`
+}
+
+type sysvolResourceData interface {
+	Get(context.Context, any) diag.Diagnostics
+	Set(context.Context, any) diag.Diagnostics
+}
+
+func (r *sysvolFilesResource) getData(ctx context.Context, data sysvolResourceData, model *sysvolFilesResourceModel) diag.Diagnostics {
+	if r.kind == ad.SysvolTreeNetlogon {
+		return data.Get(ctx, model)
+	}
+	var templates administrativeTemplatesResourceModel
+	diags := data.Get(ctx, &templates)
+	if !diags.HasError() {
+		*model = sysvolFilesResourceModel{
+			ID: templates.ID, SourcePath: templates.SourcePath, Path: types.StringNull(),
+			ContentHash: templates.ContentHash, ManagedPaths: templates.ManagedPaths,
+		}
+	}
+	return diags
+}
+
+func (r *sysvolFilesResource) setData(ctx context.Context, data sysvolResourceData, model *sysvolFilesResourceModel) diag.Diagnostics {
+	if r.kind == ad.SysvolTreeNetlogon {
+		return data.Set(ctx, model)
+	}
+	return data.Set(ctx, &administrativeTemplatesResourceModel{
+		ID: model.ID, SourcePath: model.SourcePath,
+		ContentHash: model.ContentHash, ManagedPaths: model.ManagedPaths,
+	})
+}
+
 func (r *sysvolFilesResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	if r.kind == ad.SysvolTreeNetlogon {
 		resp.TypeName = req.ProviderTypeName + "_netlogon_files"
@@ -131,7 +168,7 @@ func (r *sysvolFilesResource) Configure(_ context.Context, req resource.Configur
 
 func (r *sysvolFilesResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	var plan sysvolFilesResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(r.getData(ctx, &req.Plan, &plan)...)
 	if resp.Diagnostics.HasError() || plan.SourcePath.IsNull() || plan.SourcePath.IsUnknown() {
 		return
 	}
@@ -143,12 +180,12 @@ func (r *sysvolFilesResource) ModifyPlan(ctx context.Context, req resource.Modif
 	plan.ContentHash = types.StringValue(ad.HashSysvolFiles(files))
 	paths := sysvolFilePaths(files)
 	plan.ManagedPaths, _ = types.SetValueFrom(ctx, types.StringType, paths)
-	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(r.setData(ctx, &resp.Plan, &plan)...)
 }
 
 func (r *sysvolFilesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan sysvolFilesResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(r.getData(ctx, &req.Plan, &plan)...)
 	if !resp.Diagnostics.HasError() {
 		r.ensureAndSet(ctx, plan, nil, &resp.State, &resp.Diagnostics)
 	}
@@ -156,7 +193,7 @@ func (r *sysvolFilesResource) Create(ctx context.Context, req resource.CreateReq
 
 func (r *sysvolFilesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state sysvolFilesResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(r.getData(ctx, &req.State, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -177,13 +214,13 @@ func (r *sysvolFilesResource) Read(ctx context.Context, req resource.ReadRequest
 	if !result.Matches {
 		state.ContentHash = types.StringValue("remote-drift")
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(r.setData(ctx, &resp.State, &state)...)
 }
 
 func (r *sysvolFilesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, prior sysvolFilesResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	resp.Diagnostics.Append(r.getData(ctx, &req.Plan, &plan)...)
+	resp.Diagnostics.Append(r.getData(ctx, &req.State, &prior)...)
 	if !resp.Diagnostics.HasError() {
 		r.ensureAndSet(ctx, plan, &prior, &resp.State, &resp.Diagnostics)
 	}
@@ -191,7 +228,7 @@ func (r *sysvolFilesResource) Update(ctx context.Context, req resource.UpdateReq
 
 func (r *sysvolFilesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state sysvolFilesResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(r.getData(ctx, &req.State, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -234,7 +271,7 @@ func (r *sysvolFilesResource) ensureAndSet(ctx context.Context, plan sysvolFiles
 	plan.ID = types.StringValue(r.kind + "|" + plan.Path.ValueString())
 	plan.ContentHash = types.StringValue(ad.HashSysvolFiles(files))
 	plan.ManagedPaths, _ = types.SetValueFrom(ctx, types.StringType, sysvolFilePaths(files))
-	diags.Append(state.Set(ctx, &plan)...)
+	diags.Append(r.setData(ctx, state, &plan)...)
 }
 
 func sysvolFilePaths(files []ad.SysvolFile) []string {
