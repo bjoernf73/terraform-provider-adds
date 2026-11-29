@@ -53,6 +53,8 @@ future.
 
 Full documentation lives in [docs/](docs/):
 
+See [known issues](KNOWN_ISSUES.md) for limitations planned for future releases.
+
 - [Provider configuration and authentication](docs/index.md)
 - [Paths and distinguished names](docs/guides/paths.md) — how object locations are resolved
 - [Access rules and delegation](docs/guides/access-rules.md) — all six ACE constructors
