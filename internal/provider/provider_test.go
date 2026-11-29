@@ -39,7 +39,11 @@ func TestTerraformConfigurationsCoverResources(t *testing.T) {
 		if diags.HasErrors() {
 			return fmt.Errorf("parsing %s: %s", filename, diags.Error())
 		}
-		for _, block := range file.Body.(*hclsyntax.Body).Blocks {
+		body, ok := file.Body.(*hclsyntax.Body)
+		if !ok {
+			return fmt.Errorf("parsing %s: unexpected body type %T", filename, file.Body)
+		}
+		for _, block := range body.Blocks {
 			if block.Type != "resource" || len(block.Labels) != 2 {
 				continue
 			}

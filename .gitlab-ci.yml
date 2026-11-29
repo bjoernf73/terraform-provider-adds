@@ -35,6 +35,15 @@ build:
     paths:
       - dist/
 
+lint:
+  stage: build
+  image: $GO_IMAGE
+  tags:
+    - kubernetes
+  cache: *go_cache
+  script:
+    - go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2 run
+
 unit:
   stage: test
   image: $GO_IMAGE
