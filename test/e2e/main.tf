@@ -66,6 +66,25 @@ output "group_sid" {
   value = adds_group.smoke.sid
 }
 
+resource "adds_organizational_unit" "authoritative_acl" {
+  path = "${adds_organizational_unit.smoke.path}/AuthoritativeACL"
+}
+
+resource "adds_acl" "smoke" {
+  target = adds_organizational_unit.authoritative_acl.distinguished_name
+  ace = [{
+    trustee = adds_group.smoke.sid
+    rights  = ["ReadProperty"]
+  }]
+
+  lifecycle {
+    postcondition {
+      condition     = lower(self.target_dn) == lower(adds_organizational_unit.authoritative_acl.distinguished_name) && length(self.ace) == 1
+      error_message = "The authoritative ACL must contain the declared ACE on the test OU."
+    }
+  }
+}
+
 output "group_managed_by_dn" {
   value = adds_group.smoke.managed_by_dn
 }
@@ -255,6 +274,97 @@ resource "adds_gpo_links" "smoke" {
 
 output "gpo_links_id" {
   value = try(adds_gpo_links.smoke[0].id, null)
+}
+
+resource "adds_organizational_unit" "single_gpo_link" {
+  count = var.transport == "ssh" ? 1 : 0
+  path  = "${adds_organizational_unit.smoke.path}/SingleGPOLink"
+}
+
+resource "adds_gpo_link" "smoke" {
+  count  = var.transport == "ssh" ? 1 : 0
+  target = adds_organizational_unit.single_gpo_link[0].distinguished_name
+  gpo    = adds_backup_gpo.domain_gpo2[0].id
+
+  lifecycle {
+    postcondition {
+      condition     = lower(self.gpo_guid) == lower(adds_backup_gpo.domain_gpo2[0].id) && self.current_order >= 1
+      error_message = "The individual GPO link must point to the imported policy."
+    }
+  }
+}
+
+resource "adds_wmi_filter" "smoke" {
+  count = var.transport == "ssh" ? 1 : 0
+  name  = "${var.group_name}-wmi"
+  queries = [{
+    query = "SELECT * FROM Win32_OperatingSystem"
+  }]
+}
+
+resource "adds_gpo_wmi_filter" "smoke" {
+  count      = var.transport == "ssh" ? 1 : 0
+  gpo        = adds_backup_gpo.domain_gpo2[0].id
+  wmi_filter = adds_wmi_filter.smoke[0].id
+
+  lifecycle {
+    postcondition {
+      condition     = lower(self.wmi_filter_guid) == lower(adds_wmi_filter.smoke[0].id)
+      error_message = "The GPO must reference the test WMI filter."
+    }
+  }
+}
+
+resource "adds_gpo_security_filter" "smoke" {
+  count      = var.transport == "ssh" ? 1 : 0
+  gpo        = adds_backup_gpo.domain_gpo2[0].id
+  principals = [adds_group.smoke_member.sid]
+
+  lifecycle {
+    postcondition {
+      condition     = length(self.principal_sids) == 1 && contains(self.principal_sids, adds_group.smoke_member.sid)
+      error_message = "The security filter must contain exactly the configured group."
+    }
+  }
+}
+
+resource "adds_gpo_permission" "smoke" {
+  count      = var.transport == "ssh" ? 1 : 0
+  gpo        = adds_backup_gpo.domain_gpo2[0].id
+  trustee    = adds_group.smoke.sid
+  permission = "GpoRead"
+
+  depends_on = [adds_gpo_security_filter.smoke]
+
+  lifecycle {
+    postcondition {
+      condition     = self.trustee_sid == adds_group.smoke.sid
+      error_message = "The GPO permission must be assigned to the configured group."
+    }
+  }
+}
+
+resource "adds_netlogon_files" "smoke" {
+  source_path = "${path.module}/sysvol/netlogon"
+  path        = "terraform-provider-adds-e2e/${var.group_name}"
+
+  lifecycle {
+    postcondition {
+      condition     = contains(self.managed_paths, "smoke.txt")
+      error_message = "The NETLOGON smoke fixture must be managed."
+    }
+  }
+}
+
+resource "adds_administrative_templates" "smoke" {
+  source_path = "${path.module}/sysvol/policy_definitions"
+
+  lifecycle {
+    postcondition {
+      condition     = contains(self.managed_paths, "terraform-provider-adds-e2e/smoke.txt")
+      error_message = "The Central Store smoke fixture must be managed."
+    }
+  }
 }
 
 # Replication site and subnets (forest-wide Configuration partition). The parallel
