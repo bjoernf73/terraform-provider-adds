@@ -24,6 +24,40 @@ type GroupMember struct {
 	MemberClass string `json:"member_class"`
 }
 
+type GroupMembers struct {
+	Exists    bool     `json:"exists"`
+	GroupDN   string   `json:"group_dn"`
+	GroupGUID string   `json:"group_guid"`
+	Members   []string `json:"members"`
+}
+
+func EnsureGroupMembers(ctx context.Context, c *client.Client, group string, members []string) (*GroupMembers, error) {
+	return runGroupMembersScript(ctx, c, group, members, "group_members_ensure.ps1")
+}
+
+func ReadGroupMembers(ctx context.Context, c *client.Client, group string, members []string) (*GroupMembers, error) {
+	return runGroupMembersScript(ctx, c, group, members, "group_members_read.ps1")
+}
+
+func DeleteGroupMembers(ctx context.Context, c *client.Client, group string) error {
+	_, err := runGroupMembersScript(ctx, c, group, nil, "group_members_delete.ps1")
+	return err
+}
+
+func runGroupMembersScript(ctx context.Context, c *client.Client, group string, members []string, body string) (*GroupMembers, error) {
+	payload := map[string]any{"group": strings.TrimSpace(group), "members": members}
+	script, err := buildScript(c, payload, commonScript, "group_members_common.ps1", body)
+	if err != nil {
+		return nil, err
+	}
+
+	var result GroupMembers
+	if err := c.RunPowerShellJSON(ctx, script, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 func groupMemberPayload(group string, member string) map[string]any {
 	return map[string]any{
 		"group":  strings.TrimSpace(group),

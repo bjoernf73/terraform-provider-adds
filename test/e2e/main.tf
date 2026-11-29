@@ -107,6 +107,25 @@ output "group_member_id" {
   value = adds_group_member.smoke.id
 }
 
+resource "adds_group" "authoritative" {
+  name  = "${var.group_name}-authoritative"
+  path  = adds_organizational_unit.smoke.path
+  scope = "DomainLocal"
+}
+
+resource "adds_group_members" "smoke" {
+  group   = adds_group.authoritative.id
+  members = concat([adds_group.smoke_member.id], var.group_scope == "Global" ? [adds_user.smoke.id] : [adds_group.smoke.id])
+}
+
+output "group_members" {
+  value = {
+    id       = adds_group_members.smoke.id
+    group_dn = adds_group_members.smoke.group_dn
+    members  = adds_group_members.smoke.members
+  }
+}
+
 # Security principal referenced by the "Domain - GPO2" backup's migration table (see
 # adds_backup_gpo.domain_gpo2 below); its restricted-groups setting resolves this by
 # name in the target domain. Its name is a fixed literal (it must match the migration

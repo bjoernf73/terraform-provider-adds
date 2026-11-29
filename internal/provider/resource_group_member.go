@@ -51,7 +51,8 @@ func (r *groupMemberResource) Schema(_ context.Context, _ resource.SchemaRequest
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Adds a single member to an Active Directory group.\n\n" +
 			"This resource is **non-authoritative**: it manages one membership and ignores every " +
-			"other member of the group. Use one resource per membership.",
+			"other member of the group. Use one resource per membership. Do not combine it with " +
+			"the authoritative `adds_group_members` resource for the same group.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
