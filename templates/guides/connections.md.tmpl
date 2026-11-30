@@ -158,6 +158,41 @@ Optional overrides:
 If the host named in `host` is not itself a KDC, supply a `krb5.conf` via
 `winrm_kerberos_config_path` whose `[realms]` block lists a reachable KDC.
 
+### Kerberos from a keytab
+
+`adds` does not accept a keytab directly. On a Linux Kubernetes runner, an init container
+or the Terraform process can use `kinit` to obtain a ticket from a keytab and write a
+file credential cache to a shared, protected volume:
+
+```sh
+kinit -k -t /run/secrets/kerberos/svc-terraform.keytab \
+  -c /run/kerberos/ccache svc-terraform@CONTOSO.LOCAL
+```
+
+Configure the provider to read that file, without the `FILE:` prefix:
+
+```hcl
+provider "adds" {
+  transport                  = "winrm"
+  host                       = "dc1.contoso.local"
+  username                   = "svc-terraform"
+  winrm_auth                 = "kerberos"
+  winrm_use_tls              = true
+  winrm_kerberos_realm       = "CONTOSO.LOCAL"
+  winrm_kerberos_config_path = "/etc/krb5.conf"
+  winrm_kerberos_ccache_path = "/run/kerberos/ccache"
+}
+```
+
+The runner needs a suitable Kerberos configuration, DNS, a reachable KDC and WinRM host,
+and synchronized clocks. The HTTPS certificate must be trusted and match `host`. Mount
+the keytab from a Kubernetes Secret, restrict access to both keytab and cache, and use
+an appropriately protected shared volume when an init container creates the cache.
+Ensure the ticket remains valid for the full Terraform run and arrange renewal or a
+fresh `kinit` for longer jobs. The account must have the required WinRM and AD rights.
+Password-based Kerberos and an existing credential cache are alternatives; a keytab is
+not the only way to authenticate from Kubernetes.
+
 ### WinRM client certificates
 
 WinRM HTTPS uses a **server** certificate to protect and authenticate the endpoint. The

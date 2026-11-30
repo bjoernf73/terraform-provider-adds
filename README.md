@@ -62,6 +62,7 @@ See [known issues](KNOWN_ISSUES.md) for limitations planned for future releases.
 - [Managing Group Policy Objects](docs/guides/gpos.md) — backup vs. JSON GPOs, migration, links, drift
 - [Managing SYSVOL files](docs/guides/sysvol-files.md) — NETLOGON scripts and Administrative Templates
 - [Managing Active Directory Sites](docs/guides/sites-and-subnets.md) — replication sites and subnet assignment
+- [DNS management](docs/guides/dns.md) — manage DNS records with the HashiCorp DNS provider
 - [Dependencies and ordering](docs/guides/dependencies.md) — references, `depends_on` and cycles
 - [User passwords and secret storage](docs/guides/passwords.md) — generation, rotation, Vault composition
 - [Repeating object patterns across systems](docs/guides/repeating-patterns.md) — `for_each` and modules
