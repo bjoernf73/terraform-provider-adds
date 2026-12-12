@@ -178,8 +178,8 @@ e2e:ssh:
   extends: .e2e_template
   variables:
     TF_VAR_transport: "ssh"
-    TF_VAR_username: "$ADDS_USERNAME"
-    TF_VAR_password: "$ADDS_PASSWORD"
+    TF_VAR_username: "$ADDS_SSH_USERNAME"
+    TF_VAR_password: "$ADDS_SSH_PASSWORD"
     TF_VAR_ou_path: "TerraformCI-ADDS/pipeline-$CI_PIPELINE_ID-ssh"
     TF_VAR_group_name: "adds-ci-$CI_PIPELINE_ID-ssh"    # No known_hosts entry for the target, so host key verification is disabled here.
     # Set ssh_known_hosts_path or ssh_host_key to turn it back on.
@@ -188,7 +188,9 @@ e2e:ssh:
     # Requires ADDS_SSH_USERNAME and ADDS_SSH_PASSWORD (masked) in addition to ADDS_HOST.
     - if: '$ADDS_HOST == null || $ADDS_HOST == ""'
       when: never
-    - if: '$ADDS_PASSWORD == null || $ADDS_PASSWORD == ""'
+    - if: '$ADDS_SSH_USERNAME == null || $ADDS_SSH_USERNAME == ""'
+      when: never
+    - if: '$ADDS_SSH_PASSWORD == null || $ADDS_SSH_PASSWORD == ""'
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: manual

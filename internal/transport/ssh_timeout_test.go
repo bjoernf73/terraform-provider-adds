@@ -12,15 +12,23 @@ import (
 )
 
 // TestSSHRunTimeout verifies that a remote command which never returns is bounded by the
-// configured timeout instead of blocking forever. Set ADDS_HOST, ADDS_USERNAME and
-// ADDS_PASSWORD to run it.
+// configured timeout instead of blocking forever. It is opt-in because it reaches a live SSH
+// server and mutates no provider state. Set ADDS_RUN_SSH_TIMEOUT_TEST=1, ADDS_HOST,
+// ADDS_SSH_USERNAME and ADDS_SSH_PASSWORD to run it.
 func TestSSHRunTimeout(t *testing.T) {
+	if os.Getenv("ADDS_RUN_SSH_TIMEOUT_TEST") != "1" {
+		t.Skip("ADDS_RUN_SSH_TIMEOUT_TEST is not set")
+	}
+
 	host := os.Getenv("ADDS_HOST")
 	if host == "" {
 		t.Skip("ADDS_HOST not set")
 	}
-	if os.Getenv("ADDS_PASSWORD") == "" {
-		t.Skip("ADDS_PASSWORD not set; SSH timeout test needs password auth")
+	if os.Getenv("ADDS_SSH_USERNAME") == "" {
+		t.Skip("ADDS_SSH_USERNAME not set")
+	}
+	if os.Getenv("ADDS_SSH_PASSWORD") == "" {
+		t.Skip("ADDS_SSH_PASSWORD not set; SSH timeout test needs password auth")
 	}
 
 	port := 22
@@ -36,8 +44,8 @@ func TestSSHRunTimeout(t *testing.T) {
 		Host:           host,
 		Port:           port,
 		Transport:      "ssh",
-		Username:       os.Getenv("ADDS_USERNAME"),
-		Password:       os.Getenv("ADDS_PASSWORD"),
+		Username:       os.Getenv("ADDS_SSH_USERNAME"),
+		Password:       os.Getenv("ADDS_SSH_PASSWORD"),
 		Insecure:       true, // test only: skip host key verification
 		PowerShellPath: "pwsh",
 		Timeout:        3 * time.Second,
