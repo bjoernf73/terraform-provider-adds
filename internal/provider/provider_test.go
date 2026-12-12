@@ -13,8 +13,22 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 )
+
+func TestExpandProviderConfigRetainsPowerShellScripts(t *testing.T) {
+	cfg, diags := expandProviderConfig(addsProviderModel{
+		Transport:               types.StringValue("local"),
+		RetainPowerShellScripts: types.BoolValue(true),
+	})
+	if diags.HasError() {
+		t.Fatalf("expandProviderConfig: %v", diags)
+	}
+	if !cfg.RetainPowerShellScripts {
+		t.Fatal("retain_powershell_scripts was not propagated to config")
+	}
+}
 
 func TestTerraformConfigurationsCoverResources(t *testing.T) {
 	resources := make(map[string]int)

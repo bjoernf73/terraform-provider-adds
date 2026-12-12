@@ -14,6 +14,9 @@ provider "adds" {
   password        = var.password
   winrm_auth      = "ntlm"
   powershell_path = "pwsh"
+
+  # Debug only: retain staged scripts in C:\Windows\Temp for manual inspection.
+  # retain_powershell_scripts = true
 }
 
 # SSH with password authentication.

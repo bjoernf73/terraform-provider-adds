@@ -139,7 +139,7 @@ func (c *Client) runViaProcess(ctx context.Context, powerShellPath, script strin
 	}
 	remotePath := powershell.RemoteScriptPath(token)
 
-	runCommand, err := powershell.BuildRunCommand(powerShellPath, remotePath)
+	runCommand, err := powershell.BuildRunCommand(powerShellPath, remotePath, c.config.RetainPowerShellScripts)
 	if err != nil {
 		return transport.Result{}, err
 	}
@@ -206,7 +206,7 @@ func (c *Client) ensureHost(ctx context.Context, hostRunner transport.HostRunner
 		return c.host, nil
 	}
 
-	command, err := powershell.BuildHostCommand(c.config.PowerShellPath)
+	command, err := powershell.BuildHostCommand(c.config.PowerShellPath, c.config.RetainPowerShellScripts)
 	if err != nil {
 		return nil, err
 	}

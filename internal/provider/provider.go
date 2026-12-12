@@ -32,25 +32,26 @@ type addsProvider struct {
 }
 
 type addsProviderModel struct {
-	Host                types.String `tfsdk:"host"`
-	Port                types.Int64  `tfsdk:"port"`
-	Transport           types.String `tfsdk:"transport"`
-	Username            types.String `tfsdk:"username"`
-	Password            types.String `tfsdk:"password"`
-	Insecure            types.Bool   `tfsdk:"insecure"`
-	PowerShellPath      types.String `tfsdk:"powershell_path"`
-	GPOPowerShellPath   types.String `tfsdk:"gpo_powershell_path"`
-	DomainController    types.String `tfsdk:"domain_controller"`
-	TimeoutSeconds      types.Int64  `tfsdk:"timeout_seconds"`
-	WinRMUseTLS         types.Bool   `tfsdk:"winrm_use_tls"`
-	WinRMAuth           types.String `tfsdk:"winrm_auth"`
-	WinRMKerberosRealm  types.String `tfsdk:"winrm_kerberos_realm"`
-	WinRMKerberosConfig types.String `tfsdk:"winrm_kerberos_config_path"`
-	WinRMKerberosSPN    types.String `tfsdk:"winrm_kerberos_spn"`
-	WinRMKerberosCCache types.String `tfsdk:"winrm_kerberos_ccache_path"`
-	SSHPrivateKeyPEM    types.String `tfsdk:"ssh_private_key_pem"`
-	SSHKnownHostsPath   types.String `tfsdk:"ssh_known_hosts_path"`
-	SSHHostKey          types.String `tfsdk:"ssh_host_key"`
+	Host                    types.String `tfsdk:"host"`
+	Port                    types.Int64  `tfsdk:"port"`
+	Transport               types.String `tfsdk:"transport"`
+	Username                types.String `tfsdk:"username"`
+	Password                types.String `tfsdk:"password"`
+	Insecure                types.Bool   `tfsdk:"insecure"`
+	RetainPowerShellScripts types.Bool   `tfsdk:"retain_powershell_scripts"`
+	PowerShellPath          types.String `tfsdk:"powershell_path"`
+	GPOPowerShellPath       types.String `tfsdk:"gpo_powershell_path"`
+	DomainController        types.String `tfsdk:"domain_controller"`
+	TimeoutSeconds          types.Int64  `tfsdk:"timeout_seconds"`
+	WinRMUseTLS             types.Bool   `tfsdk:"winrm_use_tls"`
+	WinRMAuth               types.String `tfsdk:"winrm_auth"`
+	WinRMKerberosRealm      types.String `tfsdk:"winrm_kerberos_realm"`
+	WinRMKerberosConfig     types.String `tfsdk:"winrm_kerberos_config_path"`
+	WinRMKerberosSPN        types.String `tfsdk:"winrm_kerberos_spn"`
+	WinRMKerberosCCache     types.String `tfsdk:"winrm_kerberos_ccache_path"`
+	SSHPrivateKeyPEM        types.String `tfsdk:"ssh_private_key_pem"`
+	SSHKnownHostsPath       types.String `tfsdk:"ssh_known_hosts_path"`
+	SSHHostKey              types.String `tfsdk:"ssh_host_key"`
 }
 
 func (p *addsProvider) Metadata(_ context.Context, _ frameworkprovider.MetadataRequest, resp *frameworkprovider.MetadataResponse) {
@@ -86,6 +87,11 @@ func (p *addsProvider) Schema(_ context.Context, _ frameworkprovider.SchemaReque
 			"insecure": schema.BoolAttribute{
 				Optional:            true,
 				MarkdownDescription: "Skip certificate validation for WinRM TLS or host key validation for SSH.",
+			},
+			"retain_powershell_scripts": schema.BoolAttribute{
+				Optional: true,
+				MarkdownDescription: "Retain staged PowerShell scripts under `C:\\Windows\\Temp` for manual debugging instead of deleting them after execution. " +
+					"Defaults to `false`. Retained scripts can contain base64-encoded sensitive input; remove them manually after debugging.",
 			},
 			"powershell_path": schema.StringAttribute{
 				Optional:            true,
@@ -218,24 +224,25 @@ func expandProviderConfig(data addsProviderModel) (config.Config, diag.Diagnosti
 	var diags diag.Diagnostics
 
 	cfg := config.Config{
-		Host:                strings.TrimSpace(data.Host.ValueString()),
-		Transport:           strings.ToLower(strings.TrimSpace(data.Transport.ValueString())),
-		Username:            strings.TrimSpace(data.Username.ValueString()),
-		Password:            data.Password.ValueString(),
-		Insecure:            valueOrDefaultBool(data.Insecure, false),
-		PowerShellPath:      valueOrDefaultString(data.PowerShellPath, "pwsh"),
-		GPOPowerShellPath:   valueOrDefaultString(data.GPOPowerShellPath, "powershell.exe"),
-		DomainController:    strings.TrimSpace(data.DomainController.ValueString()),
-		Timeout:             time.Duration(valueOrDefaultInt64(data.TimeoutSeconds, 30)) * time.Second,
-		WinRMUseTLS:         valueOrDefaultBool(data.WinRMUseTLS, false),
-		WinRMAuth:           strings.ToLower(valueOrDefaultString(data.WinRMAuth, "basic")),
-		WinRMKerberosRealm:  strings.TrimSpace(data.WinRMKerberosRealm.ValueString()),
-		WinRMKerberosConfig: strings.TrimSpace(data.WinRMKerberosConfig.ValueString()),
-		WinRMKerberosSPN:    strings.TrimSpace(data.WinRMKerberosSPN.ValueString()),
-		WinRMKerberosCCache: strings.TrimSpace(data.WinRMKerberosCCache.ValueString()),
-		SSHPrivateKeyPEM:    data.SSHPrivateKeyPEM.ValueString(),
-		SSHKnownHostsPath:   strings.TrimSpace(data.SSHKnownHostsPath.ValueString()),
-		SSHHostKey:          strings.TrimSpace(data.SSHHostKey.ValueString()),
+		Host:                    strings.TrimSpace(data.Host.ValueString()),
+		Transport:               strings.ToLower(strings.TrimSpace(data.Transport.ValueString())),
+		Username:                strings.TrimSpace(data.Username.ValueString()),
+		Password:                data.Password.ValueString(),
+		Insecure:                valueOrDefaultBool(data.Insecure, false),
+		RetainPowerShellScripts: valueOrDefaultBool(data.RetainPowerShellScripts, false),
+		PowerShellPath:          valueOrDefaultString(data.PowerShellPath, "pwsh"),
+		GPOPowerShellPath:       valueOrDefaultString(data.GPOPowerShellPath, "powershell.exe"),
+		DomainController:        strings.TrimSpace(data.DomainController.ValueString()),
+		Timeout:                 time.Duration(valueOrDefaultInt64(data.TimeoutSeconds, 30)) * time.Second,
+		WinRMUseTLS:             valueOrDefaultBool(data.WinRMUseTLS, false),
+		WinRMAuth:               strings.ToLower(valueOrDefaultString(data.WinRMAuth, "basic")),
+		WinRMKerberosRealm:      strings.TrimSpace(data.WinRMKerberosRealm.ValueString()),
+		WinRMKerberosConfig:     strings.TrimSpace(data.WinRMKerberosConfig.ValueString()),
+		WinRMKerberosSPN:        strings.TrimSpace(data.WinRMKerberosSPN.ValueString()),
+		WinRMKerberosCCache:     strings.TrimSpace(data.WinRMKerberosCCache.ValueString()),
+		SSHPrivateKeyPEM:        data.SSHPrivateKeyPEM.ValueString(),
+		SSHKnownHostsPath:       strings.TrimSpace(data.SSHKnownHostsPath.ValueString()),
+		SSHHostKey:              strings.TrimSpace(data.SSHHostKey.ValueString()),
 	}
 
 	if cfg.Host == "" && cfg.Transport != "local" {

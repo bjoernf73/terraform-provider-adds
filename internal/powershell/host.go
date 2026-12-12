@@ -12,11 +12,18 @@ import (
 // import (~600 ms) and every later operation reuses the already-loaded module. Each request is a
 // plain-text script body read from stdin and staged to a real .ps1 run with the call operator -
 // the same AV-safe disk-staging the one-shot bootstrap uses, never an in-memory Invoke-Expression.
+// Staged files are removed after each request unless retention was requested for debugging.
 //
 // Framing matches internal/transport: a request is a decimal length line plus that many body
 // bytes; a response is a decimal length line plus that many JSON bytes. The JSON envelope carries
 // the operation's exit code and base64-encoded stdout and stderr, so the frame stays clean ASCII.
-const hostLoopScript = `$ErrorActionPreference='Stop'
+func hostLoopScript(retainScript bool) string {
+	cleanup := "        Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue\n"
+	if retainScript {
+		cleanup = ""
+	}
+
+	return `$ErrorActionPreference='Stop'
 if($null -ne $PSStyle){$PSStyle.OutputRendering='PlainText'}
 $stdin=[Console]::OpenStandardInput()
 $stdout=[Console]::OpenStandardOutput()
@@ -64,21 +71,21 @@ while($true){
         $code=1
         $errText=($_ | Out-String)
     }finally{
-        Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
-    }
+` + cleanup + `    }
     $resp=[ordered]@{exit=$code;out=[Convert]::ToBase64String($enc.GetBytes([string]$outText));err=[Convert]::ToBase64String($enc.GetBytes([string]$errText))}
     $json=$resp|ConvertTo-Json -Compress
     Write-HostFrame($enc.GetBytes($json))
 }`
+}
 
 // BuildHostCommand returns the command line that starts the warm host. It is encoded like the
 // one-shot run command so the line carries only the two quotes around the executable.
-func BuildHostCommand(powerShellPath string) (string, error) {
+func BuildHostCommand(powerShellPath string, retainScript bool) (string, error) {
 	if strings.TrimSpace(powerShellPath) == "" {
 		return "", fmt.Errorf("powershell_path must not be empty")
 	}
 
-	return fmt.Sprintf(`"%s" -NoLogo -NoProfile -NonInteractive -EncodedCommand %s`, powerShellPath, encodeUTF16LEBase64(hostLoopScript)), nil
+	return fmt.Sprintf(`"%s" -NoLogo -NoProfile -NonInteractive -EncodedCommand %s`, powerShellPath, encodeUTF16LEBase64(hostLoopScript(retainScript))), nil
 }
 
 type hostEnvelope struct {

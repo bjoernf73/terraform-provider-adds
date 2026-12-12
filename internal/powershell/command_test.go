@@ -33,7 +33,7 @@ func TestBuildRunCommandIsSmall(t *testing.T) {
 		t.Fatalf("NewScriptToken: %v", err)
 	}
 
-	command, err := BuildRunCommand("pwsh", RemoteScriptPath(token))
+	command, err := BuildRunCommand("pwsh", RemoteScriptPath(token), false)
 	if err != nil {
 		t.Fatalf("BuildRunCommand: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestBuildRunCommandRunsStagedFile(t *testing.T) {
 	}
 
 	path := RemoteScriptPath(token)
-	command, err := BuildRunCommand("pwsh", path)
+	command, err := BuildRunCommand("pwsh", path, false)
 	if err != nil {
 		t.Fatalf("BuildRunCommand: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestBuildRunCommandRunsStagedFile(t *testing.T) {
 func TestBuildRunCommandRejectsEmptyPath(t *testing.T) {
 	path := RemoteScriptPath("deadbeef")
 
-	if _, err := BuildRunCommand("  ", path); err == nil {
+	if _, err := BuildRunCommand("  ", path, false); err == nil {
 		t.Fatal("BuildRunCommand: expected an error for an empty powershell path")
 	}
 }
@@ -103,7 +103,7 @@ func TestNewScriptTokenIsUnique(t *testing.T) {
 // that behavioural antivirus blocks.
 func TestRunBootstrapStagesRunsAndRemovesScript(t *testing.T) {
 	path := RemoteScriptPath("abc123")
-	command, err := BuildRunCommand("pwsh", path)
+	command, err := BuildRunCommand("pwsh", path, false)
 	if err != nil {
 		t.Fatalf("BuildRunCommand: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestRunBootstrapStagesRunsAndRemovesScript(t *testing.T) {
 // TestRunBootstrapEmptyStdinGuard checks the run bootstrap short-circuits with the exported
 // sentinel when stdin is empty, so the transport can detect and retry a truncated payload.
 func TestRunBootstrapEmptyStdinGuard(t *testing.T) {
-	command, err := BuildRunCommand("pwsh", RemoteScriptPath("abc123"))
+	command, err := BuildRunCommand("pwsh", RemoteScriptPath("abc123"), false)
 	if err != nil {
 		t.Fatalf("BuildRunCommand: %v", err)
 	}
@@ -143,6 +143,22 @@ func TestRunBootstrapEmptyStdinGuard(t *testing.T) {
 	}
 	if !strings.Contains(bootstrap, "exit "+strconv.Itoa(EmptyStdinExitCode)) {
 		t.Fatalf("run bootstrap does not exit with EmptyStdinExitCode %d", EmptyStdinExitCode)
+	}
+}
+
+func TestRunBootstrapRetainsScript(t *testing.T) {
+	path := RemoteScriptPath("abc123")
+	command, err := BuildRunCommand("pwsh", path, true)
+	if err != nil {
+		t.Fatalf("BuildRunCommand: %v", err)
+	}
+
+	bootstrap := decodeEncodedCommand(t, command)
+	if strings.Contains(bootstrap, "Remove-Item") {
+		t.Fatalf("run bootstrap removes retained script: %s", bootstrap)
+	}
+	if !strings.Contains(bootstrap, path) || !strings.Contains(bootstrap, "& $p") {
+		t.Fatalf("run bootstrap does not stage and run the retained script: %s", bootstrap)
 	}
 }
 

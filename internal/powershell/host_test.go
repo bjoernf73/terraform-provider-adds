@@ -8,7 +8,7 @@ import (
 )
 
 func TestBuildHostCommandLoop(t *testing.T) {
-	command, err := BuildHostCommand("pwsh")
+	command, err := BuildHostCommand("pwsh", false)
 	if err != nil {
 		t.Fatalf("BuildHostCommand: %v", err)
 	}
@@ -28,8 +28,25 @@ func TestBuildHostCommandLoop(t *testing.T) {
 }
 
 func TestBuildHostCommandRejectsEmptyPath(t *testing.T) {
-	if _, err := BuildHostCommand("  "); err == nil {
+	if _, err := BuildHostCommand("  ", false); err == nil {
 		t.Fatal("BuildHostCommand: expected an error for an empty powershell path")
+	}
+}
+
+func TestBuildHostCommandRetainsScripts(t *testing.T) {
+	command, err := BuildHostCommand("pwsh", true)
+	if err != nil {
+		t.Fatalf("BuildHostCommand: %v", err)
+	}
+
+	bootstrap := decodeEncodedCommand(t, command)
+	if strings.Contains(bootstrap, "Remove-Item") {
+		t.Fatalf("host loop removes retained scripts: %s", bootstrap)
+	}
+	for _, want := range []string{"WriteAllText", "& $p", "while($true)"} {
+		if !strings.Contains(bootstrap, want) {
+			t.Fatalf("host loop missing %q: %s", want, bootstrap)
+		}
 	}
 }
 

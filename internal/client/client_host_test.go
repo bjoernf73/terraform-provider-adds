@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/bjoernf73/terraform-provider-adds/internal/config"
+	"github.com/bjoernf73/terraform-provider-adds/internal/powershell"
 	"github.com/bjoernf73/terraform-provider-adds/internal/transport"
 )
 
@@ -26,6 +27,7 @@ func hostEnvelopePayload(t *testing.T, out, errText string, exit int) []byte {
 type fakeHostRunner struct {
 	runCalls      int
 	exchangeCalls int
+	hostCommand   string
 	runResult     transport.Result
 	exchange      func(script string) ([]byte, error)
 }
@@ -35,7 +37,8 @@ func (f *fakeHostRunner) Run(_ context.Context, _, _ string) (transport.Result, 
 	return f.runResult, nil
 }
 
-func (f *fakeHostRunner) StartHost(_ context.Context, _ string) (transport.HostSession, error) {
+func (f *fakeHostRunner) StartHost(_ context.Context, command string) (transport.HostSession, error) {
+	f.hostCommand = command
 	return &fakeHostSession{owner: f}, nil
 }
 
@@ -81,6 +84,29 @@ func TestRunPowerShellUsesWarmHost(t *testing.T) {
 	}
 	if fake.runCalls != 0 {
 		t.Fatalf("expected the per-operation path to be unused, got %d calls", fake.runCalls)
+	}
+}
+
+func TestRunPowerShellRetainsHostScripts(t *testing.T) {
+	fake := &fakeHostRunner{
+		exchange: func(_ string) ([]byte, error) {
+			return hostEnvelopePayload(t, `{"ok":true}`, "", 0), nil
+		},
+	}
+	remote := &Client{
+		config: config.Config{PowerShellPath: "pwsh", RetainPowerShellScripts: true},
+		runner: fake,
+	}
+
+	if _, err := remote.RunPowerShell(context.Background(), "Get-ADUser -Identity x"); err != nil {
+		t.Fatalf("RunPowerShell: %v", err)
+	}
+	wantCommand, err := powershell.BuildHostCommand("pwsh", true)
+	if err != nil {
+		t.Fatalf("BuildHostCommand: %v", err)
+	}
+	if fake.hostCommand != wantCommand {
+		t.Fatal("warm host command did not enable script retention")
 	}
 }
 

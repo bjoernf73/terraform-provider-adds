@@ -35,6 +35,9 @@ provider "adds" {
   password        = var.password
   winrm_auth      = "ntlm"
   powershell_path = "pwsh"
+
+  # Debug only: retain staged scripts in C:\Windows\Temp for manual inspection.
+  # retain_powershell_scripts = true
 }
 
 # SSH with password authentication.
@@ -83,6 +86,7 @@ This provider does not retrieve credentials or SSH keys from secret stores such 
 - `password` (String, Sensitive) Remote account password. Used by WinRM and optional for SSH.
 - `port` (Number) Remote port. Defaults to 5985 or 5986 for WinRM, and 22 for SSH. Unused by `local`.
 - `powershell_path` (String) PowerShell 7 executable path on the remote Windows host. Defaults to `pwsh`.
+- `retain_powershell_scripts` (Boolean) Retain staged PowerShell scripts under `C:\Windows\Temp` for manual debugging instead of deleting them after execution. Defaults to `false`. Retained scripts can contain base64-encoded sensitive input; remove them manually after debugging.
 - `ssh_host_key` (String) Authorized-key formatted SSH host public key.
 - `ssh_known_hosts_path` (String) Known hosts file for SSH host key verification.
 - `ssh_private_key_pem` (String, Sensitive) PEM-encoded private key used for SSH authentication.
